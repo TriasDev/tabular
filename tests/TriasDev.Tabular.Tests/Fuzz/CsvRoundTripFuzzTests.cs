@@ -102,9 +102,10 @@ public sealed class CsvRoundTripFuzzTests
 
     /// <summary>
     /// Takes the delimiters out of every value the reader deliberately reads as a stray quote: from five
-    /// columns on, a value that crosses a line ending and holds a record's worth of delimiters, where the
-    /// line it opens on would still fit the record. Such a value is byte for byte a quote that swallowed
-    /// the next record (#10, #20), and the reader chooses that reading on purpose.
+    /// columns on, one whose lines, read as records, have the table's width — a line in the middle, or
+    /// both the first and the last — where the line it opens on would still fit the record. Such a value
+    /// is byte for byte a quote that swallowed records (#10, #20, #215), and the reader chooses that
+    /// reading on purpose.
     /// </summary>
     private static string[][] OutsideTheStrayQuoteRule(string[][] table, char delimiter)
     {
@@ -114,13 +115,12 @@ public sealed class CsvRoundTripFuzzTests
         {
             for (int c = 0; columns >= 5 && c < row.Length; c++)
             {
-                string value = row[c];
-                int lineEnd = value.IndexOfAny(['\r', '\n']);
+                int[] widths = [.. row[c].ReplaceLineEndings("\n").Split('\n').Select(line => line.Count(ch => ch == delimiter) + 1)];
 
-                if (lineEnd >= 0 && value.Count(ch => ch == delimiter) >= columns - 1
-                    && c + value[..lineEnd].Count(ch => ch == delimiter) < columns)
+                if (widths.Length > 1 && c + widths[0] <= columns
+                    && (widths[1..^1].Contains(columns) || (c + widths[0] == columns && widths[^1] == c + 1)))
                 {
-                    row[c] = value.Replace(delimiter, 'x');
+                    row[c] = row[c].Replace(delimiter, 'x');
                 }
             }
         }

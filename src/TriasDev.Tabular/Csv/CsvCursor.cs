@@ -35,10 +35,16 @@ internal sealed class CsvCursor : ITabularCursor
     private int _recordColumns;
 
     /// <summary>
-    /// How many delimiters a quoted field spanning lines may hold before it is judged to be records
+    /// How many delimiters a quoted field spanning lines may hold before it may be judged to be records
     /// rather than a value: a whole record's worth, or never for a table narrower than five columns.
     /// </summary>
     private int _strayQuoteDelimiters = int.MaxValue;
+
+    /// <summary>
+    /// Whether the record being read, its quoted fields taken as values, is known to have the table's
+    /// width: looked up for the first field that needs it, so a record of many is read ahead once.
+    /// </summary>
+    private bool _recordIsWhole;
 
     /// <summary>
     /// Characters put back to be read again, which is how a record is re-parsed after an
@@ -267,6 +273,7 @@ internal sealed class CsvCursor : ITabularCursor
         _field.Clear();
         _pendingStart = -1;
         _inStrictQuote = false;
+        _recordIsWhole = false;
 
         try
         {
@@ -311,7 +318,9 @@ internal sealed class CsvCursor : ITabularCursor
         bool suppressQuote = false;         // set while replaying a field whose quote proved literal
         int quotedLines = 0;
         int quotedDelimiters = 0;
-        bool strayFits = true;
+        int delimitersBeforeLine = 0;       // of quotedDelimiters, those before the line being read
+        bool strayFits = false;
+        bool strayFillsFirstLine = false;
 
         // Read once per row: in strict mode nothing is ever replayed, so none of the raw text a replay
         // needs is kept, and what the repair mode repairs is refused instead (#198).
@@ -451,11 +460,41 @@ internal sealed class CsvCursor : ITabularCursor
                 // Mac line endings — the very files where one stray quote consumes everything.
                 bool endsLine = c == '\n' || (c == '\r' && PeekChar() != '\n');
 
-                if (endsLine && ++quotedLines == 1)
+                // Whether the field, so far, is a stray quote and the records it swallowed rather than a
+                // value of several lines. Records have the table's width, so that is what its lines are
+                // measured by (#215): a record's worth of delimiters alone is reached by any longer note.
+                bool swallowedRecords = false;
+
+                if (c == Dialect.Delimiter)
                 {
-                    // Read as a stray quote, the line it opened on ends here. If that line would then
-                    // hold more fields than a record, the quote was syntax after all.
-                    strayFits = _cellCount + quotedDelimiters < _recordColumns;
+                    quotedDelimiters++;
+                }
+                else if (endsLine)
+                {
+                    int onThisLine = quotedDelimiters - delimitersBeforeLine;
+                    delimitersBeforeLine = quotedDelimiters;
+
+                    if (++quotedLines == 1)
+                    {
+                        // Read as a stray quote, the line it opened on ends here. If that line would then
+                        // hold more fields than a record, the quote was syntax after all.
+                        strayFits = _cellCount + onThisLine < _recordColumns;
+                        strayFillsFirstLine = _cellCount + onThisLine + 1 == _recordColumns;
+                    }
+                    else
+                    {
+                        // A whole line that is a record settles it, however short the line before it
+                        // was — whether a later quote would have closed the field (#20) or none ever
+                        // does. Caught here, as soon as it is true, so that a quote never closed
+                        // costs a line or two rather than a hundred.
+                        swallowedRecords = strayFits && onThisLine == _strayQuoteDelimiters;
+                    }
+                }
+                else if (c == Dialect.Quote && strayFits && quotedLines > 0
+                    && quotedDelimiters >= _strayQuoteDelimiters && FieldCanEndHere())
+                {
+                    swallowedRecords = ClosesOverRecords(
+                        strayFillsFirstLine, quotedDelimiters - delimitersBeforeLine, cancellationToken);
                 }
 
                 if (endsLine && quotedLines > _options.MaxQuotedFieldLines)
@@ -473,15 +512,7 @@ internal sealed class CsvCursor : ITabularCursor
                     continue;
                 }
 
-                // A field that has crossed a line ending and holds a whole record's worth of
-                // delimiters is not a multi-line value: it is a stray quote and the records it
-                // swallowed — whether a later quote would have closed it (#20) or none ever does. Caught
-                // here, as soon as it is true, rather than when the field closes or the bound trips,
-                // so the bound can be generous enough for genuine long notes (#10). Not when the line the
-                // quote opened on would, read as a stray quote, hold more fields than a record: a
-                // written-out value that overfills its line was quoted on purpose.
-                if ((c == Dialect.Delimiter ? ++quotedDelimiters : quotedDelimiters) >= _strayQuoteDelimiters
-                    && quotedLines > 0 && strayFits)
+                if (swallowedRecords)
                 {
                     Diagnostics.RecoveredStrayQuotes++;
                     ReplayQuotedField();
@@ -566,6 +597,8 @@ internal sealed class CsvCursor : ITabularCursor
                 anythingSeen = true;
                 quotedLines = 0;
                 quotedDelimiters = 0;
+                delimitersBeforeLine = 0;
+                strayFits = false;
                 _quotedRaw.Clear();
                 continue;
             }
@@ -763,6 +796,130 @@ internal sealed class CsvCursor : ITabularCursor
         PushBack(Dialect.Quote + _quotedRaw.ToString());
         _quotedRaw.Clear();
         _field.Clear();
+
+        // What was counted ahead took this quote for syntax, and it was not.
+        _recordIsWhole = false;
+    }
+
+    /// <summary>Whether the next character is one a field ends before: a delimiter, a line ending, the end of the file.</summary>
+    private bool FieldCanEndHere()
+    {
+        int next = PeekChar();
+        return next < 0 || next == Dialect.Delimiter || next == '\n' || next == '\r';
+    }
+
+    /// <summary>
+    /// Whether a quote about to close a field of several lines, holding a record's worth of delimiters,
+    /// closes over the records a stray quote swallowed rather than ending a value.
+    /// </summary>
+    /// <param name="fillsFirstLine">Whether the line the field opened on, its quote read as a character, is a whole record.</param>
+    /// <param name="onLastLine">The delimiters the field holds on the line it closes on.</param>
+    /// <param name="cancellationToken">Passed to the look at the rest of the record.</param>
+    /// <remarks>
+    /// <para>
+    /// Both readings are measured by the width of the records they make. Taken as a value, the field
+    /// must leave a whole record; if it does not, it was none. If it does, the quote was stray only
+    /// where that reading gives whole records too: the line the field opened on and the one it closes
+    /// on. Where both hold the text does not say which is meant, and it is split: that is counted,
+    /// while joining records would pass without a word.
+    /// </para>
+    /// <para>
+    /// In a whole record the line the field closes on is whole as well exactly when the field holds as
+    /// many delimiters there as there are fields before it. That is what lets the writer, whose records
+    /// are always whole, know this answer from the text alone (<see cref="CsvSheetWriter"/>).
+    /// </para>
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ClosesOverRecords(bool fillsFirstLine, int onLastLine, CancellationToken cancellationToken)
+    {
+        _recordIsWhole = _recordIsWhole || RestCompletesTheRecord(cancellationToken);
+        return !_recordIsWhole || (fillsFirstLine && onLastLine == _cellCount);
+    }
+
+    /// <summary>
+    /// Whether the fields after the one being closed bring the record to the table's width. Reads to the
+    /// end of the record and puts everything back.
+    /// </summary>
+    /// <remarks>
+    /// Bounded three ways: by the table's width, by the line bound of a quoted field — a quote that runs
+    /// past it, or into the end of the file, leaves no record to count — and by the length of one field.
+    /// A record longer than that is taken to be whole: it is no stray quote's doing, and a writer's
+    /// record of that length is.
+    /// </remarks>
+    [SuppressMessage("Critical Code Smell", "S3776:Cognitive Complexity of methods should not be too high",
+        Justification = "The quoting rules of ReadRowCore for counting alone, in one loop over a few locals: apart, its branches would pass that state by reference and be harder to hold against the original.")]
+    private bool RestCompletesTheRecord(CancellationToken cancellationToken)
+    {
+        StringBuilder rest = new();
+        int fields = _cellCount + 1;
+        int quotedLines = 0;
+        bool inQuotes = false;
+        bool atFieldStart = false;
+        bool? whole = null;
+
+        while (whole is null)
+        {
+            if (rest.Length % (64 * 1024) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            int next = ReadChar();
+
+            if (next < 0)
+            {
+                whole = !inQuotes && fields == _recordColumns;
+                break;
+            }
+
+            char c = (char)next;
+            rest.Append(c);
+
+            if (rest.Length >= _options.MaxFieldChars)
+            {
+                whole = true;
+            }
+            else if (inQuotes)
+            {
+                if (c == Dialect.Quote)
+                {
+                    if (PeekChar() == Dialect.Quote)
+                    {
+                        rest.Append((char)ReadChar());
+                    }
+                    else if (quotedLines == 0 || FieldCanEndHere())
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else if ((c == '\n' || (c == '\r' && PeekChar() != '\n')) && ++quotedLines > _options.MaxQuotedFieldLines)
+                {
+                    whole = false;
+                }
+            }
+            else if (c == Dialect.Delimiter)
+            {
+                atFieldStart = true;
+
+                if (++fields > _recordColumns)
+                {
+                    whole = false;
+                }
+            }
+            else if (c is '\r' or '\n')
+            {
+                whole = fields == _recordColumns;
+            }
+            else
+            {
+                inQuotes = atFieldStart && c == Dialect.Quote;
+                atFieldStart = false;
+                quotedLines = 0;
+            }
+        }
+
+        PushBack(rest.ToString());
+        return whole.Value;
     }
 
     private void CompleteField(bool wasQuoted)

@@ -340,8 +340,11 @@ public sealed class CsvRoundTripTests
         Assert.Equal(values.Select(row => row.Cast<object?>().ToArray()), rows);
     }
 
-    /// <summary>A note the reader takes for a stray quote and the records it swallowed, in the first of five columns.</summary>
+    /// <summary>A note holding a record's worth of delimiters in a table of five columns, no line of it a record.</summary>
     private const string AddressNote = "Street 1,\nCity, Region, Country, Planet";
+
+    /// <summary>A note whose middle line is as wide as a record of five: the reader takes it for one a stray quote swallowed.</summary>
+    private const string RecordNote = "Street 1\nCity, Region, Country, Continent, Planet\nend";
 
     private static string[] Headers(int count) => [.. Enumerable.Range(0, count).Select(i => $"C{i}")];
 
@@ -354,7 +357,7 @@ public sealed class CsvRoundTripTests
         writer.BeginSheet("data", [.. Headers(5).Select(h => new WriteColumn(h))]);
         writer.BeginRow();
 
-        TabularWriteException refused = Assert.Throws<TabularWriteException>(() => writer.Write(AddressNote));
+        TabularWriteException refused = Assert.Throws<TabularWriteException>(() => writer.Write(RecordNote));
 
         Assert.Equal(ErrorCodes.Write.AmbiguousLineBreaks, refused.Code);
         Assert.Equal(0, refused.ColumnIndex);
@@ -362,13 +365,19 @@ public sealed class CsvRoundTripTests
     }
 
     [Theory]
-    [InlineData(4, 0)]  // under five columns the reader never judges a quote stray
-    [InlineData(5, 4)]  // the last column: four cells before it plus one comma overfill the line, so the quote is syntax
-    public async Task ReadsBackMultiLineTextWhereTheReaderKeepsItAsOneValue(int columns, int column)
+    [InlineData(4, 0, RecordNote)]  // under five columns the reader never judges a quote stray
+    [InlineData(5, 0, AddressNote)]
+    [InlineData(5, 1, AddressNote)]
+    [InlineData(5, 2, AddressNote)]
+    [InlineData(5, 4, AddressNote)] // its first line overfills the record, so the quote is syntax
+    [InlineData(5, 2, "Monthly run.\n\nNames, addresses, accounts, tax ids, numbers")]
+    [InlineData(5, 4, "Contacts:\r\na, b, c, d, e, f")]
+    [InlineData(5, 4, "a, b\n1, 2, 3, 4, 5\nend")] // a line as wide as a record, but the first overfills one
+    public async Task ReadsBackMultiLineTextWhereTheReaderKeepsItAsOneValue(int columns, int column, string note)
     {
         string[][] written =
         [
-            [.. Enumerable.Range(0, columns).Select(i => i == column ? AddressNote : $"v{i}")],
+            [.. Enumerable.Range(0, columns).Select(i => i == column ? note : $"v{i}")],
             [.. Enumerable.Range(0, columns).Select(i => $"w{i}")],
         ];
 
@@ -398,7 +407,7 @@ public sealed class CsvRoundTripTests
     {
         // The reader learns the record's width from the header, so a header is never read as a stray
         // quote and never judged as one: the text refused in a row's first column is a header's to keep.
-        TextImportField[] fields = [ImportField.Text(AddressNote), .. TextFields(5).Skip(1)];
+        TextImportField[] fields = [ImportField.Text(RecordNote), .. TextFields(5).Skip(1)];
         string[] written = ["v0", "v1", "v2", "v3", "v4"];
 
         byte[] file = await CsvRoundTrip.WriteAsync("", fields.Select(f => f.Name), writer =>
@@ -440,17 +449,24 @@ public sealed class CsvRoundTripTests
         Assert.Equal(text, Assert.Single(Assert.Single(rows)));
     }
 
-    [Fact]
-    public async Task RefusesTheSameTextInAColumnWhereItsLineWouldStillFitARecord()
+    [Theory]
+    [InlineData(2, "x, y, z\nmore, text, here")]
+    [InlineData(4, "Contacts:\na, b, c, d, e")]
+    [InlineData(3, AddressNote)] // kept in every other column: here both its lines complete a record
+    [InlineData(2, "Intro\r\na, b, c, d, e\r\nend")]
+    [InlineData(2, "Intro\ra, b, c, d, e\r")]
+    public async Task RefusesTextWhoseLinesWouldBeRecordsOfTheSheetsWidth(int column, string note)
     {
-        // Two cells before it plus one comma make three fields of five: read as stray, the line fits.
         await using TabularWriter writer = TabularWriter.Create(new WriteTarget(), TabularFormat.Csv);
         writer.BeginSheet("data", [.. Headers(5).Select(h => new WriteColumn(h))]);
         writer.BeginRow();
-        writer.Write("v0");
-        writer.Write("v1");
 
-        Assert.Equal(ErrorCodes.Write.AmbiguousLineBreaks, Assert.Throws<TabularWriteException>(() => writer.Write(AddressNote)).Code);
+        for (int i = 0; i < column; i++)
+        {
+            writer.Write($"v{i}");
+        }
+
+        Assert.Equal(ErrorCodes.Write.AmbiguousLineBreaks, Assert.Throws<TabularWriteException>(() => writer.Write(note)).Code);
     }
 
     [Theory]

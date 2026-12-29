@@ -134,11 +134,12 @@ internal sealed class CsvSheetWriter : ISheetWriter
     /// field into records — <see cref="CsvCursor"/>'s rule, mirrored exactly.
     /// </summary>
     /// <remarks>
-    /// The reader replays a quoted field that crosses a line break once it holds a record's worth of
-    /// delimiters (one fewer than the columns), in a table of five columns or more — unless the line
-    /// the quote opened on, read with the quote as stray, would hold more fields than a record: the
-    /// cells before this one, plus the delimiters before the field's first line break, reach the
-    /// column count.
+    /// In a table of five columns or more the reader measures the field's lines by the record's width. It
+    /// splits the field when a line in its middle is as wide as a record, or when both the line the
+    /// field opens on and the line it closes on are — unless the opening line, read with the quote as
+    /// stray, would hold more fields than a record. A record written here always has the sheet's width,
+    /// so the closing line is a whole record exactly when the text holds as many delimiters on it as
+    /// there are cells before this one, and nothing after this cell has to be known.
     /// </remarks>
     private bool ReadAsStrayQuote(ReadOnlySpan<char> text, int firstBreak, int column)
     {
@@ -147,14 +148,28 @@ internal sealed class CsvSheetWriter : ISheetWriter
             return false;
         }
 
-        int beforeBreak = text[..firstBreak].Count(_format.Delimiter);
+        int firstLineFields = column + text[..firstBreak].Count(_format.Delimiter) + 1;
 
-        if (column + beforeBreak >= _columnCount)
+        if (firstLineFields > _columnCount)
         {
             return false;
         }
 
-        return beforeBreak + text[firstBreak..].Count(_format.Delimiter) >= _columnCount - 1;
+        ReadOnlySpan<char> rest = text[(firstBreak + 1)..];
+
+        // A carriage return and its line feed are one break: taken as two, they put an empty line
+        // between them, which is never as wide as a record.
+        while (rest.IndexOfAny(LineBreaks) is var lineBreak and >= 0)
+        {
+            if (rest[..lineBreak].Count(_format.Delimiter) == _columnCount - 1)
+            {
+                return true;
+            }
+
+            rest = rest[(lineBreak + 1)..];
+        }
+
+        return firstLineFields == _columnCount && rest.Count(_format.Delimiter) == column;
     }
 
     /// <summary>Line breaks as the reader counts them: a line feed, or a carriage return not followed by one.</summary>
