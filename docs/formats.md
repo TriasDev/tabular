@@ -204,7 +204,7 @@ they can be, so the same data fails the same way whichever format is chosen. See
 | Distinct styles per file | | | 4,096 | 4,096 |
 | Merged ranges per sheet | written as the value and empty fields | the same | 65,536 | no limit |
 | Text per cell | 16 M chars (the reader's field limit) | 16 M chars | 32,767 chars | 16 M chars, and the escaped text within the reader's token limit |
-| Line breaks in one text | 100 (the reader's quoted-field limit) | 100 | no limit | no limit |
+| Line breaks in one text | 100 (the reader's quoted-field limit); no limit with `QuoteMode = Strict` | the same | no limit | no limit |
 | Dates | any `DateTime`, ISO or the culture's pattern | the same | from 1900-01-01 | any |
 | Numbers | as written, in the culture | as written, in the culture | a double cell: a long or decimal only if a double holds it exactly (at most 15 significant digits for a decimal) | the same as xlsx |
 
@@ -222,7 +222,8 @@ What holds for all four:
 - Csv: a text of several lines the reader would take for a stray quote is refused
   (`write.ambiguous-line-breaks`) rather than written to be read back as several records. In a sheet of
   five columns or more that is a text with a line in its middle as wide as a record — four commas in
-  five columns —, or whose first and last line both complete one in the column they stand in.
+  five columns —, or whose first and last line both complete one in the column they stand in. With
+  `CsvWriterOptions.QuoteMode = CsvQuoteMode.Strict` it is written, for a reader that reads strictly.
 - Csv's culture also picks the delimiter when none is set (`;` where the decimal separator is a comma),
   and a culture is accepted only if its numbers and dates read back through the import's own reader.
 - Other programs may show a value differently from the one stored (an xlsx date before 1900-03-01,

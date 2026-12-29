@@ -5,7 +5,8 @@ namespace TriasDev.Tabular;
 
 /// <summary>Knobs for writing a csv file.</summary>
 /// <remarks>
-/// Whatever is chosen, the import reads the file back: a culture is accepted only if a probe of its
+/// Whatever is chosen, the import reads the file back — with <see cref="QuoteMode"/>
+/// <see cref="CsvQuoteMode.Strict"/>, when it reads strictly too: a culture is accepted only if a probe of its
 /// numbers and dates, written as the writer writes them, reads back through the import's own reader.
 /// </remarks>
 public sealed record CsvWriterOptions
@@ -52,10 +53,43 @@ public sealed record CsvWriterOptions
     /// </remarks>
     public bool FormulaGuard { get; init; }
 
+    /// <summary>
+    /// Which reading of quotes the file is written for. <see cref="CsvQuoteMode.Repair"/> by default:
+    /// everything written reads back with the reader's defaults, and a text of several lines they would
+    /// split into records is refused.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="CsvQuoteMode.Strict"/> writes every text RFC 4180 can hold, whatever its lines look
+    /// like and however many there are, bounded only by the reader's field length: neither
+    /// <c>write.ambiguous-line-breaks</c> nor <c>write.too-many-lines</c> occurs. Spreadsheets and other
+    /// csv readers read such a file as written. This library's import does when it reads with
+    /// <see cref="CsvCursorOptions.QuoteMode"/> <see cref="CsvQuoteMode.Strict"/>; with its defaults it
+    /// may split such a text into records, and counts that in
+    /// <see cref="CursorDiagnostics.RecoveredStrayQuotes"/> or
+    /// <see cref="CursorDiagnostics.RecoveredUnterminatedQuotes"/>.
+    /// </para>
+    /// <para>
+    /// For an export of free text, which should not fail over what a person typed. The bytes are the
+    /// same in both modes wherever the default one does not refuse.
+    /// </para>
+    /// </remarks>
+    public CsvQuoteMode QuoteMode { get; init; } = CsvQuoteMode.Repair;
+
     internal CsvFormat Resolve()
     {
         const string CultureParam = nameof(Culture);
         const string DelimiterParam = nameof(Delimiter);
+
+        if (!Enum.IsDefined(QuoteMode))
+        {
+#pragma warning disable S3928 // Justification: Parameter names identify the properties being validated, not method parameters
+            throw new ArgumentOutOfRangeException(
+                nameof(QuoteMode),
+                QuoteMode,
+                $"{nameof(CsvWriterOptions)}.{nameof(QuoteMode)} is not a quote mode.");
+#pragma warning restore S3928
+        }
 
         if (!CultureCatalog.TryGet(Culture, out CultureInfo culture))
         {
@@ -104,7 +138,8 @@ public sealed record CsvWriterOptions
             invariant ? IsoDate : culture.DateTimeFormat.ShortDatePattern,
             invariant ? IsoDateTime : culture.DateTimeFormat.ShortDatePattern + " HH:mm:ss.fff",
             ByteOrderMark,
-            FormulaGuard);
+            FormulaGuard,
+            QuoteMode == CsvQuoteMode.Strict);
 
         Probe(format);
         return format;

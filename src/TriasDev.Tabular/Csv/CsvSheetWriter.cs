@@ -98,7 +98,8 @@ internal sealed class CsvSheetWriter : ISheetWriter
 
         bool quoted = text.IndexOfAny(NeedsQuotes) >= 0;
 
-        if (quoted && text.IndexOfAny(LineBreaks) is var firstBreak and >= 0)
+        // A strict reader takes a quoted field as it stands, so there is nothing to judge for one.
+        if (quoted && !_format.StrictQuotes && text.IndexOfAny(LineBreaks) is var firstBreak and >= 0)
         {
             if (CountLineBreaks(text[firstBreak..]) > MaxLineBreaks)
             {

@@ -25,7 +25,8 @@ every case:
   is off, and only the 100-line bound catches a stray quote.
 - **Split.** A genuine value with a line in its middle exactly as wide as a record, or whose first and
   last line both complete one, is split and counted. The writer refuses such a text
-  (`write.ambiguous-line-breaks`). In a file whose records are not as wide as its header — a delimiter
+  (`write.ambiguous-line-breaks`) unless it writes for a strict reader (`CsvWriterOptions.QuoteMode`).
+  In a file whose records are not as wide as its header — a delimiter
   at the end of every line but the first — a genuine value holding a record's worth of delimiters is split too.
 
 Where the text fits both readings it is split, because a split is counted in
@@ -184,6 +185,7 @@ By design, and the same in every format:
 - `DateTime.Kind` is not kept: the wall-clock value comes back as `Unspecified`.
 - A `DateOnly` comes back as a `DateTime` at midnight.
 - With `CsvWriterOptions.FormulaGuard`, text starting with `=`, `+`, `-`, `@`, tab or CR comes back with a leading `'`.
+- With `CsvWriterOptions.QuoteMode = CsvQuoteMode.Strict`, a text of several lines can come back split into records unless the import reads with `CsvQuoteMode.Strict` too. The import counts it as a repair.
 - A double comes back as a decimal — the import has no double type — and only with the at most 15 significant digits the writer accepts.
 
 Read back through this library, xlsx and ods follow the same rules and add no exception of their own. Other programs differ, mostly in how they display a value — LibreOffice, in two cases, in the value itself:

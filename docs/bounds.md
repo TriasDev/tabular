@@ -63,6 +63,6 @@ call the count exact; not zero, and a collision undercounts.
 | Distinct styles written | 4,096 | The most a file's style table holds. The 4,097th returned by a style rule throws `TabularWriteException` (`write.too-many-styles`, located at its cell); the 4,097th registered by hand (`RegisterStyle`, a `HeaderStyle`) is a defect in the calling code, `InvalidOperationException` |
 | Merged ranges written (xlsx) | 65,536 per sheet | The format's own limit; `TabularWriteException` (`write.too-many-merges`, located where the range would begin). Ods has none |
 | Text written | 32,767 chars (xlsx), 16 M chars (csv, ods) | xlsx's cell limit; csv and ods are held to the reader's own limits, so what is written reads back. Past it: `write.text-too-long` |
-| Line breaks in one csv text | 100 | The reader's quoted-field limit (`CsvCursorOptions.MaxQuotedFieldLines`): `write.too-many-lines` |
+| Line breaks in one csv text | 100 | The reader's quoted-field limit (`CsvCursorOptions.MaxQuotedFieldLines`): `write.too-many-lines`. Not applied with `CsvWriterOptions.QuoteMode = Strict`, as the strict reader has no such limit |
 | Date written (xlsx) | from 1900-01-01 | A workbook serial has no earlier day: `write.date-out-of-range` |
 | Memory pending in a writer | about 1 MB | Where `FlushRecommended` turns true; flush then and memory stays flat. A file written without flushing is held in memory until `CompleteAsync` |

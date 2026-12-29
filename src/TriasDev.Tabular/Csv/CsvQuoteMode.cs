@@ -1,6 +1,9 @@
 namespace TriasDev.Tabular;
 
-/// <summary>How the csv reader treats quoting that RFC 4180 does not allow.</summary>
+/// <summary>
+/// How the csv reader treats quoting that RFC 4180 does not allow — and, for the writer, which of the two
+/// readings a file is written for (<see cref="CsvWriterOptions.QuoteMode"/>).
+/// </summary>
 /// <remarks>
 /// The choice is between two kinds of failure. A repaired file is read whole, but a repair is a guess,
 /// and a guess can split a value that was written correctly. A strict read never guesses, and refuses

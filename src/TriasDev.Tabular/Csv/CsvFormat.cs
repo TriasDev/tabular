@@ -3,7 +3,7 @@ using System.Globalization;
 namespace TriasDev.Tabular.Csv;
 
 /// <summary>What <see cref="CsvWriterOptions"/> resolve to: everything the csv writer needs, checked.</summary>
-internal sealed class CsvFormat(CultureInfo culture, char delimiter, string dateFormat, string dateTimeFormat, bool byteOrderMark, bool formulaGuard)
+internal sealed class CsvFormat(CultureInfo culture, char delimiter, string dateFormat, string dateTimeFormat, bool byteOrderMark, bool formulaGuard, bool strictQuotes)
 {
     /// <summary>The culture numbers and dates are formatted in.</summary>
     public CultureInfo Culture { get; } = culture;
@@ -22,4 +22,7 @@ internal sealed class CsvFormat(CultureInfo culture, char delimiter, string date
 
     /// <summary>Whether text that a spreadsheet would run as a formula is prefixed with an apostrophe.</summary>
     public bool FormulaGuard { get; } = formulaGuard;
+
+    /// <summary>Whether text is written for a strict reader, so nothing the default one would split is refused.</summary>
+    public bool StrictQuotes { get; } = strictQuotes;
 }
