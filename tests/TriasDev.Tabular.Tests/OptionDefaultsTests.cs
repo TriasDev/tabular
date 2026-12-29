@@ -54,6 +54,7 @@ public sealed class OptionDefaultsTests
         Assert.Null(csvWriter.Delimiter);
         Assert.True(csvWriter.ByteOrderMark);
         Assert.False(csvWriter.FormulaGuard);
+        Assert.Equal(CsvQuoteMode.Repair, csvWriter.QuoteMode);
         Assert.False(TabularWriterOptions.Default.LeaveOpen);
     }
 

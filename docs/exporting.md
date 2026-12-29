@@ -229,6 +229,18 @@ end with a dot or a space. The zip is written by the library's own streaming wri
 - `FormulaGuard` — prefixes text starting with `=`, `+`, `-`, `@`, tab or CR with an apostrophe, so
   a spreadsheet does not run it as a formula. Off by default, because it changes the value read back.
   Turn it on when exporting other people's data to be opened in a spreadsheet.
+- `QuoteMode` — which reading of quotes the file is written for. `Repair` by default: the file reads
+  back with the import's defaults, and the few texts of several lines those would split into records
+  are refused (`write.ambiguous-line-breaks`, `write.too-many-lines`). `Strict` refuses neither: use it
+  for free text people typed. Spreadsheets and other csv readers read such a file as it was written;
+  this library's import has to read it with `CsvCursorOptions.QuoteMode = CsvQuoteMode.Strict`, and
+  with its defaults may split those texts.
+
+```csharp
+TabularWriterOptions options = new() { Csv = new CsvWriterOptions { QuoteMode = CsvQuoteMode.Strict } };
+```
+
+These options apply to `TabularFormat.Zip` too, to every csv file in it.
 
 `XlsxWriterOptions`, `OdsWriterOptions` and `ZipWriterOptions` each set a `CompressionLevel`
 (`Fastest` by default; `Optimal` writes a smaller file more slowly).
@@ -271,7 +283,8 @@ it to a temporary name and rename on success.
   `write.too-many-lines`, `write.ambiguous-line-breaks`, `write.invalid-character`
   ([error codes](error-codes.md)); `SheetName`, `RowNumber`, `ColumnIndex` (counted from zero) and `Header` say where. The
   file is incomplete. Free text of several lines can meet `write.ambiguous-line-breaks` and
-  `write.too-many-lines` in csv and in a zip of csv only; xlsx and ods hold it whatever its lines are.
+  `write.too-many-lines` in csv and in a zip of csv only; write it with `QuoteMode = CsvQuoteMode.Strict`
+  ([above](#csv)), or as xlsx or ods, which hold it whatever its lines are.
 - The same exception for a limit of the format the data reached: `write.too-many-rows` — more rows
   than the sheet holds (1,048,576 in xlsx and ods, 2,147,483,647 in csv, the header included; located
   at the last row it holds), `write.too-many-merges` — more than 65,536 merges in an xlsx sheet, and
