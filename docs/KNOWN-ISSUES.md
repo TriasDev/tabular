@@ -12,19 +12,29 @@ an entry is the best reason to fix it.
 
 ## Correctness at the edges
 
-### A stray quote closed at a field boundary within less than a record joins two lines
+### A stray quote closed at a field boundary can join records, and a value can be split
 A quote that opens a field and is closed on a later line by a quote followed by a delimiter or a
-line ending is read as one field spanning lines, as RFC 4180 says — unless the field has by then
-swallowed a whole record's worth of delimiters, which marks it as a stray quote (#20, #10). A stray
-quote that happens to be closed at a field boundary before that point keeps the two lines joined:
-nothing in the text tells it from a genuine multi-line value. In tables narrower than five columns
-the delimiter test is off, and only the 100-line bound catches a stray quote. The reverse holds too:
-a genuine value that crosses a line and holds a record's worth of delimiters is split. A caller who
-cannot afford either reads with `CsvQuoteMode.Strict`, which never repairs and refuses instead (#198).
+line ending is read as one field spanning lines, as RFC 4180 says — unless its lines have the width of
+the table's records, which marks it as a stray quote (#20, #10, #215; the rule is in
+[formats](formats.md#malformed-input-is-repaired-and-the-repair-is-counted)). Widths do not settle
+every case:
+
+- **Joined.** A stray quote closed before it has swallowed a record's worth of delimiters keeps its
+  lines together, and so does one whose lines are all of another width than the table where joining
+  them happens to leave a record of the right one. In tables narrower than five columns the width test
+  is off, and only the 100-line bound catches a stray quote.
+- **Split.** A genuine value with a line in its middle exactly as wide as a record, or whose first and
+  last line both complete one, is split and counted. The writer refuses such a text
+  (`write.ambiguous-line-breaks`). In a file whose records are not as wide as its header — a delimiter
+  at the end of every line but the first — a genuine value holding a record's worth of delimiters is split too.
+
+Where the text fits both readings it is split, because a split is counted in
+`RecoveredStrayQuotes` and joined records would pass without a word. A caller who cannot afford either
+reads with `CsvQuoteMode.Strict`, which never repairs and refuses instead (#198).
 
 **Matters when** a producer writes lone quotes into fields often enough for two of them to meet at a
-field boundary within one record. Neither the real-world nor the synthetic 5M-row fixture has such a
-case.
+field boundary, or free text of several lines holds lists as long as the table is wide. Neither the
+real-world nor the synthetic 5M-row fixture has such a case.
 
 ### `applyNumberFormat="0"` is ignored
 The attribute says the format is not applied. Honouring it would change whether a styled cell is read

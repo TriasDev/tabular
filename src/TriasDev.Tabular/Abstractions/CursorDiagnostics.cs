@@ -32,7 +32,7 @@ public sealed record CursorDiagnostics
     public int RecoveredUnterminatedQuotes { get; internal set; }
 
     /// <summary>
-    /// Quotes that opened a field spanning lines which held a whole record's worth of delimiters —
+    /// Quotes that opened a field spanning lines which were, by their width, records it had swallowed —
     /// read as ordinary characters instead, so the records inside were not joined into one field.
     /// </summary>
     /// <remarks>

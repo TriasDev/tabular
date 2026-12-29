@@ -65,8 +65,8 @@ public sealed record CsvCursorOptions
     /// <para>
     /// A hundred is generous for any genuine note or address. It was four, which split a well-formed
     /// six-line note into rows (#10); it can be this high because a stray quote in a table of five
-    /// columns or more is now caught by what it swallows — a whole record's worth of delimiters,
-    /// counted in <see cref="CursorDiagnostics.RecoveredStrayQuotes"/> — long before this bound. The
+    /// columns or more is now caught by what it swallows — lines as wide as the table's records,
+    /// counted in <see cref="CursorDiagnostics.RecoveredStrayQuotes"/> — mostly long before this bound. The
     /// bound is what stands behind narrower tables, and every recovery by it is counted in
     /// <see cref="CursorDiagnostics.RecoveredUnterminatedQuotes"/>.
     /// </para>

@@ -69,13 +69,17 @@ public sealed class StrictQuoteTests
     }
 
     [Fact]
-    public void RepairModeStillSplitsTheExcelCell()
+    public void ReadsAsOneValueWhatRepairModeSplits()
     {
-        // Pins that the default did not move: the repair is what strict mode exists to avoid.
-        (List<string[]> rows, CursorDiagnostics diagnostics) = Read(ExcelExport, CsvCursorOptions.Default);
+        // The second line of the cell is as wide as a record, which is what the repair goes by.
+        const string Text = "a,b,c,d,e\n1,2,\"x\n1, 2, 3, 4, 5\nend\",4,5\n";
 
-        Assert.Equal(4, rows.Count);
-        Assert.True(diagnostics.RecoveredStrayQuotes > 0);
+        (List<string[]> repaired, CursorDiagnostics diagnostics) = Read(Text, CsvCursorOptions.Default);
+        (List<string[]> strict, _) = Read(Text);
+
+        Assert.Equal(4, repaired.Count);
+        Assert.Equal(1, diagnostics.RecoveredStrayQuotes);
+        Assert.Equal([["a", "b", "c", "d", "e"], ["1", "2", "x\n1, 2, 3, 4, 5\nend", "4", "5"]], strict);
     }
 
     [Fact]

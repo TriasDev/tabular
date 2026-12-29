@@ -270,7 +270,8 @@ it to a temporary name and rename on success.
   `write.precision-loss`, `write.not-finite`, `write.date-out-of-range`, `write.text-too-long`,
   `write.too-many-lines`, `write.ambiguous-line-breaks`, `write.invalid-character`
   ([error codes](error-codes.md)); `SheetName`, `RowNumber`, `ColumnIndex` (counted from zero) and `Header` say where. The
-  file is incomplete.
+  file is incomplete. Free text of several lines can meet `write.ambiguous-line-breaks` and
+  `write.too-many-lines` in csv and in a zip of csv only; xlsx and ods hold it whatever its lines are.
 - The same exception for a limit of the format the data reached: `write.too-many-rows` — more rows
   than the sheet holds (1,048,576 in xlsx and ods, 2,147,483,647 in csv, the header included; located
   at the last row it holds), `write.too-many-merges` — more than 65,536 merges in an xlsx sheet, and

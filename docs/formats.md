@@ -148,17 +148,27 @@ So the reader recovers — and counts what it recovered in `CursorDiagnostics`. 
 indistinguishable from correct reading, and *that* is the defect: left unbounded, those 302 quotes
 swallow about 39,000 records without a word.
 
-Two repairs, both counted. A quoted field that has crossed a line ending and holds a whole record's
-worth of delimiters was never a quote — a lone `"` that opened a field and swallowed the records
-after it — and those records are read as records the moment that is clear (`RecoveredStrayQuotes`).
+Two repairs, both counted. A lone `"` that opens a field swallows the records after it, up to the next
+quote that can close it; those records are read as records again (`RecoveredStrayQuotes`). What gives
+them away is their width. In a table of five columns or more, a quoted field that spans lines is read
+as records when
+
+- a whole line inside it is exactly as wide as the table; or
+- it holds a record's worth of delimiters, and taken as one value it leaves a record that is not as
+  wide as the table; or
+- it holds a record's worth of delimiters, and both the line it opens on and the line it closes on,
+  read as records, are as wide as the table —
+
+unless the line it opens on would then be wider than the table. Any other value of several lines is
+kept, however many delimiters it holds.
 Past a line ending a quote also closes a field only where a field can end, so an inch mark in the
 swallowed text (`135"th`) does not close it. Behind that, a quoted field longer than 100 lines, or
 one the file ends inside, is abandoned the same way (`RecoveredUnterminatedQuotes`); that bound is
-what protects tables narrower than five columns, where the delimiter test is off. Genuine multi-line
-values — an address, a long note — hold a delimiter or two at most and are left alone.
+what protects tables narrower than five columns, where the width test is off.
 
-A repair is a guess, and a guess can be wrong: a spreadsheet's export of a cell holding a line break
-and four commas, in a table of five columns, looks exactly like a stray quote and is split. A caller
+A repair is a guess, and a guess can be wrong: a cell of several lines, one of them holding exactly
+four commas, in a table of five columns, looks like a stray quote and the record it swallowed, and is
+split. A caller
 for whom one misread row is worse than a refused file — a few rows typed by a person, each turned into
 work — reads with `CsvCursorOptions.QuoteMode = CsvQuoteMode.Strict` instead:
 
@@ -209,8 +219,10 @@ What holds for all four:
 - A sheet's name is 1 to 31 characters, none of `[ ] : * ? / \`, no apostrophe at either end, not
   `History`, unique ignoring case; a zip sheet's name may not hold `< > " |` or end with a dot or a space.
   A header is not empty, neither starts nor ends with whitespace, and is unique in its sheet ignoring case.
-- Csv: a quoted text whose line breaks the reader would take for a stray quote is refused
-  (`write.ambiguous-line-breaks`) rather than written to be read back as several records.
+- Csv: a text of several lines the reader would take for a stray quote is refused
+  (`write.ambiguous-line-breaks`) rather than written to be read back as several records. In a sheet of
+  five columns or more that is a text with a line in its middle as wide as a record — four commas in
+  five columns —, or whose first and last line both complete one in the column they stand in.
 - Csv's culture also picks the delimiter when none is set (`;` where the decimal separator is a comma),
   and a culture is accepted only if its numbers and dates read back through the import's own reader.
 - Other programs may show a value differently from the one stored (an xlsx date before 1900-03-01,

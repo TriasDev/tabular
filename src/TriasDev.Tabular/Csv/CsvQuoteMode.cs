@@ -12,7 +12,7 @@ public enum CsvQuoteMode
 {
     /// <summary>
     /// Repairs what it can and counts each repair in <see cref="CursorDiagnostics"/>: a quoted field
-    /// that spans lines and holds a record's worth of delimiters, or more than
+    /// whose lines have the width of the table's records, or that spans more than
     /// <see cref="CsvCursorOptions.MaxQuotedFieldLines"/> line breaks, or that the file ends inside, is
     /// read again as records; text after a closing quote (<c>"C" Road</c>) is kept as text.
     /// </summary>

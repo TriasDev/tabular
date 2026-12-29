@@ -131,11 +131,6 @@ public sealed class CsvWriteFuzzTests
 
         Assert.True(accepted.Count >= Rows / 2, $"Only {accepted.Count} of {Rows} rows accepted ({string.Join(", ", refused)} refused).");
 
-        if (kinds.Count(kind => kind == Kind.Text) >= 2)
-        {
-            // Proof the draw reaches the reader's stray-quote rule, rather than passing by never meeting it.
-            Assert.Contains(ErrorCodes.Write.AmbiguousLineBreaks, refused);
-        }
         Assert.Empty(errors);
 
         for (int i = 0; i < Math.Min(expected.Count, read.Count); i++)
@@ -149,6 +144,60 @@ public sealed class CsvWriteFuzzTests
         Assert.Equal(expected.Count, read.Count);
         Assert.Equal(accepted.Count - expected.Count, skipped);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("de-DE")]
+    public async Task MultiLineTextTheWriterAcceptsIsNeverSplit(string culture)
+    {
+        // Lines of random widths around the table's own: where the reader tells a value from the records
+        // a stray quote swallowed, and where the writer has to know its answer (#215).
+        char delimiter = culture.Length == 0 ? ',' : ';';
+        Random random = new(Seed);
+        int written = 0;
+        int refused = 0;
+
+        for (int i = 0; i < 4000; i++)
+        {
+            int columns = random.Next(4, 8);
+            string[] headers = [.. Enumerable.Range(0, columns).Select(c => $"c{c}")];
+            object?[] row = [.. headers.Select(_ => (object?)(random.Next(3) == 0 ? Lines(random, delimiter, columns) : "v"))];
+            (string? line, _) = await WrittenAlone(culture, headers, row);
+
+            if (line is null)
+            {
+                refused++;
+                continue;
+            }
+
+            written++;
+            byte[] file = Encoding.UTF8.GetBytes(string.Join(delimiter, headers) + "\r\n" + line + line);
+            using ITabularCursor cursor = TabularFile.Open(new MemoryStream(file), "t.csv", cancellationToken: Token);
+            Assert.True(cursor.MoveToSheet(0, Token));
+            Assert.True(cursor.ReadRow(Token));
+
+            for (int copy = 0; copy < 2; copy++)
+            {
+                Assert.True(cursor.ReadRow(Token));
+                Assert.True(
+                    row.SequenceEqual(cursor.CurrentRow.ToArray().Select(cell => (object?)cell.AsText())),
+                    $"case {i}: {Escape(line)}");
+            }
+
+            Assert.False(cursor.ReadRow(Token), $"case {i}: {Escape(line)}");
+            Assert.True(cursor.Diagnostics.IsClean);
+        }
+
+        // Proof the draw meets the rule from both sides.
+        Assert.True(written > 1000 && refused > 100, $"{written} written, {refused} refused");
+    }
+
+    /// <summary>One to four lines, each about as many fields wide as the table; a letter at either end, so nothing is trimmed.</summary>
+    private static string Lines(Random random, char delimiter, int columns) =>
+        "a" + string.Join(
+            random.Next(3) switch { 0 => "\n", 1 => "\r\n", _ => "\r" },
+            Enumerable.Range(0, random.Next(1, 5)).Select(_ =>
+                string.Concat(Enumerable.Range(0, random.Next(0, columns + 2)).Select(_ => (random.Next(5) == 0 ? "\"" : "x") + delimiter)))) + "z";
 
     /// <summary>
     /// Writes a row alone, as the file's only row: its line, or the code the writer refused it with. A refused value faults its writer, so it is found here and left out of the file.
