@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/TriasDev/tabular/compare/v0.9.0...v0.10.0) (2026-12-29)
+
+
+### Features
+
+* an option to write csv for a strict reader, refusing no text for its line breaks ([#217](https://github.com/TriasDev/tabular/issues/217)) ([ab763b4](https://github.com/TriasDev/tabular/commit/ab763b45aca127f42833c6ef8c2b63dc9897fd81)), closes [#215](https://github.com/TriasDev/tabular/issues/215)
+
+
+### Bug Fixes
+
+* keep a csv value of several lines and a few delimiters as one value ([#216](https://github.com/TriasDev/tabular/issues/216)) ([822e72c](https://github.com/TriasDev/tabular/commit/822e72c747bcf228cfd2e0bb386f02c2ded73158))
+
 ## [0.9.0](https://github.com/TriasDev/tabular/compare/v0.8.3...v0.9.0) (2026-11-27)
 
 
