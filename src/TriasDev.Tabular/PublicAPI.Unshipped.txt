@@ -1,3 +1,1 @@
 #nullable enable
-TriasDev.Tabular.CsvWriterOptions.QuoteMode.get -> TriasDev.Tabular.CsvQuoteMode
-TriasDev.Tabular.CsvWriterOptions.QuoteMode.init -> void
